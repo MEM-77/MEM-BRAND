@@ -444,7 +444,7 @@ function modelsFill(){
     try{
       const image=await imgToData(file);
       const colors=f.elements.colors.value.split(/[,،\n]/).map(x=>x.trim()).filter(Boolean);
-      const m={name:f.elements.mname.value.trim(),price:n(f.elements.mprice.value),item:f.elements.item.value,colors,image,active:true,ts:Date.now()};
+      const m={name:f.elements.mname.value.trim(),price:n(f.elements.mprice.value),item:f.elements.namedItem("item").value,colors,image,active:true,ts:Date.now()};
       if(await add("models",m)){f.reset();msg("اتحفظ ✓");logIt("أضاف موديل: "+m.name)}
     }catch(x){msg("مقدرناش نحفظ الموديل: "+(x.message||x.code),1)}
     b.disabled=false;
@@ -463,7 +463,7 @@ document.addEventListener("change",e=>{
   const m=D.models.find(x=>x.name===t.value);if(!m)return;const f=t.form;
   if(f.elements.price&&!f.elements.price.value)f.elements.price.value=m.price;
   if(f.elements.color&&!f.elements.color.value&&(m.colors||[]).length===1)f.elements.color.value=m.colors[0];
-  if(f.elements.item&&!f.elements.item.value&&m.item)f.elements.item.value=m.item;
+  const it=f.elements.namedItem("item");if(it&&!it.value&&m.item)it.value=m.item;
 });
 
 /* ---------- CLIENT REQUESTS ---------- */
