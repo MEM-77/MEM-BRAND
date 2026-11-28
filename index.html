@@ -236,9 +236,9 @@ const STATUS=["جديد","متأكد","اتعمل","اتشحن","اتسلم","م
 const SVAR={"جديد":"--s-new","متأكد":"--s-conf","اتعمل":"--s-made","اتشحن":"--s-ship","اتسلم":"--s-done","مرتجع":"--s-ret"};
 const TABS=[["home","الرئيسية"],["orders","الأوردرات"],["clients","العملاء"],["supply","التصنيع"],["money","الفلوس"],["team","الفريق"],["log","السجل"]];
 const IC={home:'<path d="M3 11l9-8 9 8M5 10v10h14V10"/>',orders:'<path d="M6 7h12l1 13H5L6 7zM9 7a3 3 0 016 0"/>',supply:'<path d="M3 8l9-5 9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8"/>',money:'<path d="M3 7h16a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7zM3 7l2-3h12M16 14h2"/>',team:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5a3 3 0 010 6M18 14c1.8.7 3 2.5 3 5"/>',log:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',clients:'<circle cx="12" cy="8" r="3.6"/><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/>'};
-const COLS=["orders","supply","cash","tasks","partners","requests"];
+const COLS=["orders","supply","cash","tasks","partners","requests","models"];
 let tab="home",db=null,dl=null;
-const D={orders:[],supply:[],cash:[],tasks:[],partners:[],requests:[],settings:{basis:"all"},log:[]};
+const D={orders:[],supply:[],cash:[],tasks:[],partners:[],requests:[],models:[],settings:{basis:"all"},log:[]};
 let userCap=null,myId=null;const names={};const bootTs=Date.now();
 const loaded={};let q="",of="all",tf="all";
 const $=s=>document.querySelector(s);
@@ -358,6 +358,7 @@ function orderFields(o={}){
   <label class="fld"><span>اسم العميل</span><input name="customer" required value="${v("customer")}"></label>
   <label class="fld"><span>رقم العميل</span><input name="phone" inputmode="tel" required value="${v("phone")}"></label>
   <label class="fld"><span>العنوان</span><input name="addr" value="${v("addr")}"></label>
+  <label class="fld"><span>الموديل</span><select name="model"><option value=""></option>${D.models.map(m=>`<option ${m.name===o.model?"selected":""}>${esc(m.name)}</option>`).join("")}</select></label>
   <label class="fld"><span>النوع</span>${pick("item",o.item,1)}</label>
   <label class="fld"><span>المقاس (Fit)</span>${pick("fit",o.fit,1)}</label>
   <label class="fld"><span>اللون</span><input name="color" required value="${v("color")}"></label>
@@ -376,7 +377,7 @@ function ordersShell(){return `<details class="card" id="newo"><summary>أورد
   <div class="tools" style="margin-top:16px"><input type="search" id="q" placeholder="دوّر باسم أو رقم أو لون أو نوع" aria-label="بحث"><div class="chips" id="ochips"></div></div>
   <div id="olist"></div><div class="acts" style="margin-top:12px" id="oexp"></div>`}
 function ordersFill(){
-  const base=D.orders.filter(o=>!q||[o.customer,o.phone,o.item,o.color,o.fit,o.size,o.num].join(" ").includes(q));
+  const base=D.orders.filter(o=>!q||[o.customer,o.phone,o.model,o.item,o.color,o.fit,o.size,o.num].join(" ").includes(q));
   const cnt=s=>base.filter(o=>s==="all"||o.status===s).length;
   $("#ochips").innerHTML=["all",...STATUS].map(s=>`<button class="chip" data-of="${s}" aria-pressed="${of===s}">${s==="all"?"الكل":s}<small class="num">${cnt(s)}</small></button>`).join("");
   const list=base.filter(o=>of==="all"||o.status===of);
@@ -432,17 +433,60 @@ function teamFill(){
 function logShell(){return `<div class="sec-h"><h2>سجل النشاط</h2><span class="mu sm">آخر 60 حركة</span></div><div id="lg"></div>`}
 function logFill(){$("#lg").innerHTML=loading("log")||`<div class="list">${D.log.map(x=>`<div class="lrow"><div class="nt"><b>${esc(who(x.uid))}</b> ${esc(x.text)}</div><span class="mu sm num">${hm(x.ts)}</span></div>`).join("")||emptyBox("لسه مفيش نشاط","أي إضافة أو تعديل هيظهر هنا ويتبعت للباقيين.")}</div>`}
 
+
+/* ---------- MODELS ---------- */
+function imgToData(file,max=900,q=.78){return new Promise((res,rej)=>{const r=new FileReader();r.onerror=rej;r.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);res(c.toDataURL("image/jpeg",q))};im.src=r.result};r.readAsDataURL(file)})}
+function modelsFill(){
+  const fm=$("#fm");
+  if(fm)fm.onsubmit=async e=>{
+    e.preventDefault();const f=e.target,b=f.querySelector("button"),file=f.elements.img.files[0];if(!file)return;
+    b.disabled=true;
+    try{
+      const image=await imgToData(file);
+      const colors=f.elements.colors.value.split(/[,،\n]/).map(x=>x.trim()).filter(Boolean);
+      const m={name:f.elements.mname.value.trim(),price:n(f.elements.mprice.value),item:f.elements.item.value,colors,image,active:true,ts:Date.now()};
+      if(await add("models",m)){f.reset();msg("اتحفظ ✓");logIt("أضاف موديل: "+m.name)}
+    }catch(x){msg("مقدرناش نحفظ الموديل: "+(x.message||x.code),1)}
+    b.disabled=false;
+  };
+  const ml=$("#ml");if(!ml)return;
+  ml.innerHTML=loading("models")||(D.models.length?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${D.models.map(m=>`<div class="card" style="padding:10px;${m.active===false?"opacity:.55":""}"><img alt="" src="${esc(m.image||"")}" style="width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:10px;background:var(--sunk)"><b style="display:block;margin-top:8px">${esc(m.name)}</b><div class="mu sm">${grp(m.price)} ج.م · ${esc(m.item||"")}</div><div class="mu sm">${esc((m.colors||[]).join("، "))}</div><div class="acts" style="margin-top:8px;display:flex;gap:6px"><button class="btn ghost" data-md="tog" data-id="${m.id}">${m.active===false?"إظهار":"إخفاء"}</button><button class="btn ghost" data-md="del" data-id="${m.id}">حذف</button></div></div>`).join("")}</div>`:emptyBox("مفيش موديلات لسه","ضيف أول موديل، وهيظهر للعملاء في صفحة الطلب."));
+}
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("[data-md]");if(!b||!db)return;
+  const m=D.models.find(x=>x.id===b.dataset.id);if(!m)return;
+  if(b.dataset.md==="tog"){await upd("models",m.id,{active:m.active===false});logIt((m.active===false?"أظهر":"أخفى")+" الموديل "+m.name)}
+  else if(confirm("تمسح موديل "+m.name+"؟")){await del("models",m.id);logIt("مسح الموديل "+m.name)}
+});
+document.addEventListener("change",e=>{
+  const t=e.target;if(!t||t.name!=="model"||!t.form)return;
+  const m=D.models.find(x=>x.name===t.value);if(!m)return;const f=t.form;
+  if(f.elements.price&&!f.elements.price.value)f.elements.price.value=m.price;
+  if(f.elements.color&&!f.elements.color.value&&(m.colors||[]).length===1)f.elements.color.value=m.colors[0];
+  if(f.elements.item&&!f.elements.item.value&&m.item)f.elements.item.value=m.item;
+});
+
 /* ---------- CLIENT REQUESTS ---------- */
 const RQ_ST={"جديد":["جديد","var(--s-conf)"],"اتقبل":["اتقبل","var(--s-done)"],"اترفض":["اترفض","var(--s-ret)"]};
 const waNum=p=>{let d=String(p||"").replace(/\D/g,"");if(d.startsWith("00"))d=d.slice(2);else if(d.startsWith("0"))d="20"+d.slice(1);return d};
 function clientsShell(){
   const link=location.origin+location.pathname.replace(/[^\/]*$/,"")+"order.html";
-  return `<h2>طلبات العملاء</h2><div class="card" style="margin-bottom:14px"><p class="mu" style="margin:0 0 8px">لينك صفحة الطلب (ابعته للعملاء):</p><div style="direction:ltr;word-break:break-all;font-size:13px;margin-bottom:10px">${esc(link)}</div><button class="btn ghost" id="cplink" data-link="${esc(link)}">نسخ اللينك</button></div><div id="cl"></div>`}
+  return `<h2>الموديلات</h2>
+  <details class="card" id="newm" style="margin-bottom:12px"><summary>موديل جديد</summary><form id="fm" class="form">
+   <label class="fld"><span>اسم الموديل</span><input name="mname" required></label>
+   <label class="fld"><span>السعر (ج.م)</span><input name="mprice" type="number" inputmode="decimal" min="0" required></label>
+   <label class="fld"><span>النوع</span>${pick("item","",1)}</label>
+   <label class="fld full"><span>الألوان (افصل بينهم بفاصلة)</span><input name="colors" required placeholder="أسود، بيج، أبيض"></label>
+   <label class="fld full"><span>صورة الموديل</span><input name="img" type="file" accept="image/*" required></label>
+   <div class="acts fld full"><button class="btn">حفظ الموديل</button></div></form></details>
+  <div id="ml" style="margin-bottom:22px"></div>
+  <h2>طلبات العملاء</h2><div class="card" style="margin-bottom:14px"><p class="mu" style="margin:0 0 8px">لينك صفحة الطلب (ابعته للعملاء):</p><div style="direction:ltr;word-break:break-all;font-size:13px;margin-bottom:10px">${esc(link)}</div><button class="btn ghost" id="cplink" data-link="${esc(link)}">نسخ اللينك</button></div><div id="cl"></div>`}
 function clientsFill(){
+  modelsFill();
   const b=$("#cplink");if(b)b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.link);msg("اتنسخ ✓")}catch(e){msg(b.dataset.link)}};
   $("#cl").innerHTML=loading("requests")||`<div class="list">${D.requests.map(r=>{
     const st=RQ_ST[r.status]||RQ_ST["جديد"];
-    const det=[r.item,r.fit,r.color,r.size,"× "+(r.qty||1)].filter(Boolean).join(" · ");
+    const det=[r.modelName,r.item,r.fit,r.color,r.size,"× "+(r.qty||1)].filter(Boolean).join(" · ");
     const wa=`https://wa.me/${waNum(r.phone)}?text=${encodeURIComponent("أهلاً "+(r.name||"")+"، أنا من MEM بخصوص طلبك.")}`;
     return `<div class="card" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:start"><b>${esc(r.name)}</b><span class="sm" style="color:${st[1]};font-weight:700">${st[0]}</span></div>
     <div class="mu sm" style="margin-top:4px;direction:ltr;text-align:right">${esc(r.phone)} · ${esc(r.email||"")}</div>
@@ -457,10 +501,10 @@ document.addEventListener("click",async e=>{
   const b=e.target.closest("[data-rq]");if(!b||!db)return;
   const r=D.requests.find(x=>x.id===b.dataset.id);if(!r)return;
   if(b.dataset.rq==="acc"){
-    const p=prompt("سعر القطعة (ج.م) لأوردر "+(r.name||"")+":","");if(p===null)return;
+    const mm=D.models.find(x=>x.id===r.modelId);const p=prompt("سعر القطعة (ج.م) لأوردر "+(r.name||"")+":",mm?mm.price:(r.price||""));if(p===null)return;
     const price=n(p);if(!price)return msg("اكتب سعر صحيح",1);
     const num=Math.max(0,...D.orders.map(o=>n(o.num)))+1;
-    const o={customer:r.name,phone:r.phone,addr:r.addr||"",item:r.item||"",fit:r.fit||"",color:r.color||"",size:r.size||"",printSize:"",qty:n(r.qty)||1,price,cost:0,date:today(),delivered:"",status:"جديد",by:myId||"",fb:r.notes||"",num,ts:Date.now(),fromRequest:r.id};
+    const o={customer:r.name,phone:r.phone,model:r.modelName||"",addr:r.addr||"",item:r.item||"",fit:r.fit||"",color:r.color||"",size:r.size||"",printSize:"",qty:n(r.qty)||1,price,cost:0,date:today(),delivered:"",status:"جديد",by:myId||"",fb:r.notes||"",num,ts:Date.now(),fromRequest:r.id};
     b.disabled=true;
     const ok=await add("orders",o);
     if(ok){await upd("requests",r.id,{status:"اتقبل",orderNum:num});logIt(`قبل طلب ${r.name} وحوّله لأوردر #${num}`);msg("اتحوّل لأوردر ✓")}else b.disabled=false;
